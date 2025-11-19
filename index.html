@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kvadrat O'yin</title>
+<style>
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  margin: 0;
+  background: #111;
+}
+canvas {
+  background: #fff;
+  border: 3px solid #000;
+  touch-action: none;
+  display: block;
+}
+</style>
+</head>
+<body>
+<canvas id="game" width="400" height="500"></canvas>
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player = { x: 160, y: 450, w: 80, h: 20 };
+let enemies = [];
+let lives = 3;
+let score = 0;
+const maxEnemies = 10;
+const maxRows = 3;
+
+// Drag
+let isDragging = false;
+
+// Drag mouse/touch
+canvas.addEventListener("mousedown", e => {
+  if(e.offsetX >= player.x && e.offsetX <= player.x + player.w &&
+     e.offsetY >= player.y && e.offsetY <= player.y + player.h) isDragging = true;
+});
+canvas.addEventListener("mousemove", e => {
+  if(isDragging){
+    player.x = e.offsetX - player.w/2;
+    if(player.x < 0) player.x = 0;
+    if(player.x > canvas.width - player.w) player.x = canvas.width - player.w;
+  }
+});
+canvas.addEventListener("mouseup", e => isDragging=false);
+canvas.addEventListener("mouseleave", e => isDragging=false);
+
+canvas.addEventListener("touchstart", e => {
+  const t = e.touches[0]; const rect = canvas.getBoundingClientRect();
+  const x = t.clientX - rect.left; const y = t.clientY - rect.top;
+  if(x>=player.x && x<=player.x+player.w && y>=player.y && y<=player.y+player.h) isDragging=true;
+});
+canvas.addEventListener("touchmove", e => {
+  if(isDragging){
+    const t = e.touches[0]; const rect = canvas.getBoundingClientRect();
+    player.x = t.clientX - rect.left - player.w/2;
+    if(player.x<0) player.x=0; if(player.x>canvas.width-player.w) player.x=canvas.width-player.w;
+  }
+  e.preventDefault();
+});
+canvas.addEventListener("touchend", e=>isDragging=false);
+
+// Tezlik
+function getFallTime(ball){
+  if(ball>=50) return 2.1;
+  if(ball>=40) return 2.1;
+  if(ball>=30) return 2.6;
+  if(ball>=20) return 3.1;
+  if(ball>=10) return 3.6;
+  return 4.1;
+}
+
+// Add enemy
+function addEnemy(special=false){
+  if(enemies.length>=maxEnemies) return;
+  let takenRows = enemies.map(e=>e.row);
+  let availableRows=[];
+  for(let i=0;i<maxRows;i++) if(!takenRows.includes(i)) availableRows.push(i);
+  if(availableRows.length===0) return;
+  let row = availableRows[Math.floor(Math.random()*availableRows.length)];
+  let yPos = -Math.random()*100;
+  let fallTime = getFallTime(score);
+  let speed = 500 / fallTime; // px/sec
+  enemies.push({x: row*120, y:yPos, w:40, h:40, state:'falling', startY:0, elapsed:0, row:row, special:special, caught:false, speed:speed});
+}
+
+// Init first enemy
+addEnemy();
+
+// Time tracking
+let lastTime = performance.now();
+
+function update(currentTime){
+  const delta = (currentTime - lastTime)/1000; // s
+  lastTime = currentTime;
+
+  // Yashil kvadrat har 30 ballda
+  if(score>0 && score%30===0 && !enemies.some(e=>e.special && !e.caught)){
+    addEnemy(true);
+  }
+
+  // Update enemies
+  for(let i=enemies.length-1;i>=0;i--){
+    let e=enemies[i];
+    if(e.state==='falling'){
+      e.y += e.speed*delta;
+
+      // Ko‘kka tegish
+      if(!e.caught && player.x<e.x+e.w && player.x+player.w>e.x && player.y<e.y+e.h && player.y+player.h>e.y){
+        e.state='sliding';
+        e.startY=e.y;
+        e.elapsed=0;
+        e.caught=true;
+        if(e.special && lives<10) lives++; // yashil ushlansa jon oshadi
+        score++;
+        if(enemies.length<maxEnemies) addEnemy();
+      }
+
+      // Pastga tushsa, qizil bo‘lsa jon kamayadi
+      if(e.y>canvas.height && !e.caught){
+        enemies.splice(i,1);
+        if(!e.special){
+          lives--;
+          if(lives<=0){
+            alert("Yutqazding 😢");
+            lives=3; score=0; enemies=[]; addEnemy();
+          }
+        }
+      }
+
+    } else if(e.state==='sliding'){
+      e.elapsed += delta*1000;
+      const progress = e.elapsed/500;
+      if(progress>=1){
+        e.state='falling';
+        e.y=-Math.random()*100; 
+        e.x=e.row*120; 
+        e.elapsed=0;
+        e.caught=false;
+        e.speed = 500 / getFallTime(score);
+      } else {
+        e.y=e.startY-(e.startY+40)*progress;
+      }
+    }
+  }
+}
+
+// Draw
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Ko‘k kvadrat
+  ctx.fillStyle="blue";
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+
+  // Qizil / yashil kvadratlar
+  enemies.forEach(e=>{
+    ctx.fillStyle=e.special?"green":"red";
+    ctx.fillRect(e.x, e.y, e.w, e.h);
+  });
+
+  // Jonlar dumaloq
+  for(let i=0;i<lives;i++){
+    ctx.fillStyle="red";
+    ctx.beginPath();
+    ctx.arc(20+i*30,20,10,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  // Ball
+  ctx.fillStyle="black";
+  ctx.font="20px Arial";
+  ctx.fillText("Ball: "+score, 300,30);
+}
+
+// Loop
+function loop(currentTime){
+  update(currentTime);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
